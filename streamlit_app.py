@@ -228,6 +228,15 @@ def find_image(card_name: str) -> str | None:
 
 def _get_api_key() -> str | None:
     """获取 DeepSeek API Key"""
+    # 1) Streamlit Cloud Secrets
+    try:
+        import streamlit as st
+        key = st.secrets.get("DEEPSEEK_API_KEY") or st.secrets.get("DEEPSEEK_KEY")
+        if key:
+            return key
+    except Exception:
+        pass
+    # 2) 环境变量
     for env_name in ("DEEPSEEK_API_KEY", "DEEPSEEK_KEY", "OPENAI_API_KEY"):
         key = os.environ.get(env_name)
         if key:
@@ -445,7 +454,7 @@ div[data-testid="stButton"] button:active {
     display: block;
     margin: 0 auto 0.5rem auto;
     border-radius: 14px;
-    max-height: 340px;
+    max-height: 680px;
     max-width: 100%;
     box-shadow: 0 2px 12px rgba(0,0,0,0.12);
 }
@@ -518,15 +527,56 @@ div[data-testid="stButton"] button:active {
     .tarot-card-img { max-height: 180px; }
     .tarot-meaning { font-size: 0.95rem; }
 }
+
+/* ═══ 图片放大 lightbox ═══ */
+.tarot-lightbox { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.92); z-index:9999; justify-content:center; align-items:center; }
+.tarot-lightbox.active { display:flex; }
+.tarot-lightbox-img { max-width:92vw; max-height:92vh; border-radius:16px; box-shadow:0 0 60px rgba(139,92,246,0.3); cursor:grab; transform-origin:center center; transition: none; }
+.tarot-lightbox-close { position:absolute; top:18px; right:36px; color:#fff; font-size:44px; cursor:pointer; z-index:10000; line-height:1; user-select:none; }
+.tarot-card-img { cursor:pointer; transition: transform 0.2s; }
+.tarot-card-img:hover { transform:scale(1.03); }
 </style>
 """
+
+LIGHTBOX_HTML = """<div id="tarot-lightbox" class="tarot-lightbox" onclick="this.classList.remove('active')"><span class="tarot-lightbox-close">&times;</span><img class="tarot-lightbox-img" id="tarot-lightbox-img"></div>
+<script>
+var lbImg = document.getElementById('tarot-lightbox-img');
+var lbScale = 1, lbX = 0, lbY = 0, lbDragging = false, lbStartX, lbStartY, lbOrigX, lbOrigY;
+function lbUpdate(){ lbImg.style.transform = 'translate('+lbX+'px,'+lbY+'px) scale('+lbScale+')'; }
+function openLightbox(e,src){ e.stopPropagation(); lbScale=1; lbX=0; lbY=0; lbImg.src=src; lbUpdate(); document.getElementById('tarot-lightbox').classList.add('active'); }
+lbImg.addEventListener('click',function(e){ e.stopPropagation(); });
+lbImg.addEventListener('wheel',function(e){
+    e.preventDefault(); e.stopPropagation();
+    var r = e.deltaY < 0 ? 1.1 : 0.9;
+    var ns = Math.min(5, Math.max(0.5, lbScale * r));
+    lbScale = ns; lbUpdate();
+});
+lbImg.addEventListener('mousedown',function(e){
+    e.preventDefault();
+    lbDragging = true; lbStartX = e.clientX; lbStartY = e.clientY; lbOrigX = lbX; lbOrigY = lbY;
+    lbImg.style.cursor = 'grabbing';
+});
+document.addEventListener('mousemove',function(e){
+    if(!lbDragging) return;
+    lbX = lbOrigX + (e.clientX - lbStartX);
+    lbY = lbOrigY + (e.clientY - lbStartY);
+    lbUpdate();
+});
+document.addEventListener('mouseup',function(){
+    lbDragging = false; lbImg.style.cursor = 'grab';
+});
+lbImg.addEventListener('dblclick',function(e){
+    e.stopPropagation(); lbScale=1; lbX=0; lbY=0; lbUpdate();
+});
+</script>"""
+
 
 # ═══════════════════════════════════════
 # 主程序
 # ═══════════════════════════════════════
 
 def main():
-    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown(CSS + LIGHTBOX_HTML, unsafe_allow_html=True)
 
     # ── 标题区 ──
     st.markdown('<h1 style="text-align:center">🔮 塔罗牌占卜</h1>', unsafe_allow_html=True)
@@ -601,7 +651,7 @@ def main():
         if ai_result:
             st.markdown(f'<div class="ai-section"><strong>🌟 AI 深度解读</strong><br><br>{ai_result}</div>', unsafe_allow_html=True)
         elif st.session_state.get("question", "").strip() and not _get_api_key():
-            st.caption("💡 设置 DEEPSEEK_API_KEY 环境变量即可使用 AI 深度解读")
+            st.caption("💡 未检测到 DEEPSEEK_API_KEY。本地请设置系统环境变量后重启终端；Cloud 请在 Settings → Secrets 中添加。")
 
 
 def _img_to_b64(img: Image.Image) -> str:
@@ -624,14 +674,14 @@ def show_results(results: list):
             img = Image.open(r["image_path"])
             # 限制高度
             w, h = img.size
-            max_h = 340
+            max_h = 680
             if h > max_h:
                 ratio = max_h / h
                 img = img.resize((int(w * ratio), max_h), Image.LANCZOS)
             if not r["is_upright"]:
                 img = img.rotate(180)
             b64 = _img_to_b64(img)
-            img_tag = f'<img class="tarot-card-img" src="data:image/png;base64,{b64}" alt="{r["card"]["name"]}">'
+            img_tag = f'<img class="tarot-card-img" src="data:image/png;base64,{b64}" alt="{r["card"]["name"]}" onclick="openLightbox(event,this.src)">'
 
         # 标签
         if r["is_upright"]:
