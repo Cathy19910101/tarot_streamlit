@@ -541,10 +541,17 @@ div[data-testid="stButton"] button:active {
 LIGHTBOX_HTML = """<div id="tarot-lightbox" class="tarot-lightbox" onclick="this.classList.remove('active')"><span class="tarot-lightbox-close">&times;</span><img class="tarot-lightbox-img" id="tarot-lightbox-img"></div>
 <script>
 var lbImg = document.getElementById('tarot-lightbox-img');
-var lbScale = 1, lbX = 0, lbY = 0, lbDragging = false, lbStartX, lbStartY, lbOrigX, lbOrigY;
+var lbScale = 1, lbX = 0, lbY = 0, lbDragging = false, lbMoved = false, lbStartX, lbStartY, lbOrigX, lbOrigY;
 function lbUpdate(){ lbImg.style.transform = 'translate('+lbX+'px,'+lbY+'px) scale('+lbScale+')'; }
 function openLightbox(e,src){ e.stopPropagation(); lbScale=1; lbX=0; lbY=0; lbImg.src=src; lbUpdate(); document.getElementById('tarot-lightbox').classList.add('active'); }
 lbImg.addEventListener('click',function(e){ e.stopPropagation(); });
+lbImg.addEventListener('click',function(e){
+    e.stopPropagation();
+    if(lbMoved){ lbMoved=false; return; }
+    if(lbScale>=3){ lbScale=1; }
+    else{ lbScale=Math.min(5, lbScale*1.5); }
+    lbX=0; lbY=0; lbUpdate();
+});
 lbImg.addEventListener('wheel',function(e){
     e.preventDefault(); e.stopPropagation();
     var r = e.deltaY < 0 ? 1.1 : 0.9;
@@ -553,11 +560,13 @@ lbImg.addEventListener('wheel',function(e){
 });
 lbImg.addEventListener('mousedown',function(e){
     e.preventDefault();
+    lbMoved = false;
     lbDragging = true; lbStartX = e.clientX; lbStartY = e.clientY; lbOrigX = lbX; lbOrigY = lbY;
     lbImg.style.cursor = 'grabbing';
 });
 document.addEventListener('mousemove',function(e){
     if(!lbDragging) return;
+    lbMoved = true;
     lbX = lbOrigX + (e.clientX - lbStartX);
     lbY = lbOrigY + (e.clientY - lbStartY);
     lbUpdate();
